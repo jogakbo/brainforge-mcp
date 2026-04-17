@@ -4,9 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import deque
 from pathlib import Path
+
+from llm_wiki_mcp.templates import (
+    CONTEXT_MD,
+    ARTICLE_CLIPPER,
+    RESEARCH_CLIPPER,
+    YOUTUBE_CLIPPER,
+)
 
 from fastmcp import FastMCP
 
@@ -18,9 +26,11 @@ if _src not in _sys.path:
     _sys.path.insert(0, _src)
 
 try:
-    from .graph import WikiGraph
+    from .graph import WikiGraph, parse_frontmatter
+    from .context import ContextParser
 except ImportError:
-    from llm_wiki_mcp.graph import WikiGraph
+    from llm_wiki_mcp.graph import WikiGraph, parse_frontmatter
+    from llm_wiki_mcp.context import ContextParser
 
 # ── 전역 상태 ──────────────────────────────────────────────
 
@@ -369,6 +379,170 @@ def rebuild_graph() -> str:
     return "그래프 재빌드 완료 (메모리만, 파일 저장 안 함)"
 
 
+# ── 상수: ingest 로그 파싱 ─────────────────────────────────
+
+LOG_PATH_RE = re.compile(r"(raw/\S+\.md)")
+
+
+# ── 도구: ingest ───────────────────────────────────────────
+
+@mcp.tool
+def ingest(file_path: str | None = None) -> str:
+    """raw/ 디렉터리의 미인제스트 파일을 탐지하고 위키 페이지 생성 가이드를 반환한다.
+
+    Args:
+        file_path: 특정 파일 경로 (None이면 전체 스캔)
+    """
+    vault_root = _wiki_dir.parent
+    raw_dir = vault_root / "raw"
+
+    if not raw_dir.exists():
+        return "❌ raw/ 디렉터리를 찾을 수 없습니다. `init` 명령으로 볼트를 초기화하세요."
+
+    # ── raw/ 파일 수집 ──
+    if file_path is not None:
+        target = vault_root / file_path
+        if not target.exists():
+            return f"❌ 파일을 찾을 수 없습니다: {file_path}"
+        raw_files = [target]
+    else:
+        raw_files = sorted(raw_dir.rglob("*.md"))
+
+    # ── log.md 파싱 → 이미 인제스트된 경로 집합 ──
+    log_path = vault_root / "wiki" / "log.md"
+    ingested: set[str] = set()
+    if log_path.exists():
+        try:
+            log_text = log_path.read_text(encoding="utf-8")
+            ingested = set(LOG_PATH_RE.findall(log_text))
+        except (OSError, UnicodeDecodeError):
+            pass
+
+    # ── 미인제스트 파일 선별 (R \ L) ──
+    new_files = []
+    for f in raw_files:
+        rel = str(f.relative_to(vault_root))
+        # 경로 구분자 통일 (Windows 호환)
+        rel = rel.replace("\\", "/")
+        if rel not in ingested:
+            new_files.append(f)
+
+    if not new_files:
+        return "✅ 인제스트할 새 파일이 없습니다."
+
+    # ── ContextParser로 인제스트 규칙 로드 ──
+    ctx = ContextParser(vault_root)
+    ingest_rules = ctx.get_ingest_rules()
+
+    # ── 각 파일에 대해 구조화된 가이드 생성 ──
+    guides: list[str] = []
+    for f in new_files:
+        try:
+            content = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            guides.append(f"⚠ 파일 읽기 실패: {f.relative_to(vault_root)}")
+            continue
+
+        fm = parse_frontmatter(content)
+        # frontmatter 이후 본문 추출
+        body = re.sub(r"^---\s*\n.*?\n---\s*\n?", "", content, count=1, flags=re.DOTALL).strip()
+        rel_path = str(f.relative_to(vault_root)).replace("\\", "/")
+        title = fm.get("title", f.stem)
+        file_type = fm.get("type", "article")
+        tags = fm.get("tags", "")
+
+        guide = _build_ingest_guide(
+            rel_path=rel_path,
+            title=title,
+            file_type=file_type,
+            tags=tags,
+            body=body,
+            frontmatter=fm,
+            ingest_rules=ingest_rules,
+        )
+        guides.append(guide)
+
+    header = f"# 인제스트 가이드\n\n미인제스트 파일 {len(new_files)}개를 발견했습니다.\n"
+    return header + "\n---\n\n".join(guides)
+
+
+def _build_ingest_guide(
+    *,
+    rel_path: str,
+    title: str,
+    file_type: str,
+    tags: str,
+    body: str,
+    frontmatter: dict,
+    ingest_rules: str,
+) -> str:
+    """단일 raw 파일에 대한 구조화된 인제스트 가이드를 생성한다."""
+    # 본문 요약 (첫 200자)
+    summary = body[:200].strip()
+    if len(body) > 200:
+        summary += "…"
+
+    slug = title.lower().replace(" ", "-")
+
+    # 카테고리별 생성 페이지 제안
+    source_page = f"wiki/sources/{slug}.md"
+    concept_pages = f"wiki/concepts/ (본문에서 추출한 핵심 개념별 페이지)"
+    entity_pages = f"wiki/entities/ (본문에서 추출한 인물·조직·모델별 페이지)"
+
+    from datetime import date as d
+    today = d.today().isoformat()
+
+    lines = [
+        f"## 📄 {rel_path}",
+        "",
+        "### 원본 내용 요약",
+        f"- 제목: {title}",
+        f"- 유형: {file_type}",
+        f"- 태그: {tags}",
+        f"- 내용 미리보기: {summary}",
+        "",
+        "### 생성할 wiki 페이지 목록",
+        f"- **sources/**: `{source_page}` — 원본 요약 페이지",
+        f"- **concepts/**: {concept_pages}",
+        f"- **entities/**: {entity_pages}",
+        "",
+        "### frontmatter 템플릿",
+        "```yaml",
+        "---",
+        f"title: {title}",
+        f"created: {today}",
+        f"updated: {today}",
+        f"tags: [{tags}]",
+        f"sources:",
+        f"  - \"[[{rel_path}]]\"",
+        "---",
+        "```",
+        "",
+        "### causal callout 가이드",
+        "본문에서 인과 관계를 발견하면 다음 형식으로 삽입하세요:",
+        "```markdown",
+        "> [!causal] 인과 관계",
+        "> [[원인 개념]] →(관계 동사)→ [[결과 개념]]",
+        "> 신뢰도: 높음|중간|낮음 | 출처: [[소스 페이지]]",
+        "```",
+        "",
+        "### index/log 갱신 지침",
+        f"1. `wiki/index.md`에 생성한 페이지를 해당 카테고리 섹션에 추가",
+        f"2. `wiki/log.md`에 다음 항목을 append:",
+        "```markdown",
+        f"## [{today}] ingest | {title} 인제스트",
+        "",
+        f"- 원본: {rel_path}",
+        f"- 생성: {source_page}, (추가 생성 페이지 나열)",
+        "```",
+        "",
+        "### 적용할 인제스트 규칙",
+        ingest_rules,
+    ]
+
+    return "\n".join(lines)
+
+
 # ── init 명령 ──────────────────────────────────────────────
 
 INIT_STRUCTURE = {
@@ -415,6 +589,10 @@ updated: {date}
 - llm-wiki-mcp init으로 생성됨
 """,
     "output/.gitkeep": "",
+    "CONTEXT.md": CONTEXT_MD,
+    ".templates/article-clipper.json": ARTICLE_CLIPPER,
+    ".templates/research-clipper.json": RESEARCH_CLIPPER,
+    ".templates/youtube-clipper.json": YOUTUBE_CLIPPER,
 }
 
 
@@ -432,14 +610,21 @@ def init_vault(vault_path: str) -> None:
         full = vault / rel_path
         if not full.exists():
             full.parent.mkdir(parents=True, exist_ok=True)
-            full.write_text(content.format(date=today), encoding="utf-8")
+            if isinstance(content, dict):
+                text = json.dumps(content, ensure_ascii=False, indent=2)
+            elif "{date}" in content:
+                text = content.format(date=today)
+            else:
+                text = content
+            full.write_text(text, encoding="utf-8")
             created += 1
 
     print(f"✅ LLM Wiki 볼트 초기화 완료: {vault}")
     print(f"   생성된 파일: {created}개")
     print(f"\n다음 단계:")
     print(f"  1. raw/ 폴더에 논문, 기사, 메모를 넣으세요")
-    print(f"  2. MCP 클라이언트에 등록:")
+    print(f"  2. CONTEXT.md를 열어 개인 설정을 편집하세요")
+    print(f"  3. MCP 클라이언트에 등록:")
     print(f'     "wiki": {{"command": "uvx", "args": ["llm-wiki-mcp", "--vault", "{vault}"]}}')
 
 
