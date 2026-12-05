@@ -4,6 +4,43 @@
 
 > Turn your markdown notes into an AI-powered knowledge graph.
 
+**brainforge-mcp** is an MCP server that reads a folder of markdown notes (an Obsidian vault or a Karpathy-style LLM wiki), builds a graph from `[[wikilinks]]` and causal callouts, and lets any MCP client ask where a concept sits, how two ideas connect, and what the wiki is missing. It is read-and-analyze only. Your LLM writes the pages; brainforge reads the structure.
+
+### Quick start (30 seconds)
+
+Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```bash
+uvx brainforge-mcp init ~/my-brain      # creates raw/, wiki/, output/ and prints the client config
+```
+
+Add it to your MCP client. **Use an absolute path.** MCP clients start the server without a shell, so `~` is only expanded by brainforge itself (0.1.1+).
+
+```jsonc
+// macOS / Linux
+{ "mcpServers": { "brainforge": { "command": "uvx", "args": ["brainforge-mcp", "--vault", "/Users/me/my-brain/wiki"] } } }
+// Windows
+{ "mcpServers": { "brainforge": { "command": "uvx", "args": ["brainforge-mcp", "--vault", "C:\\Users\\me\\my-brain\\wiki"] } } }
+```
+
+Then ask your assistant: *"Give me a graph_summary of my wiki."*
+
+| Tool | Input | Returns | Writes? |
+|---|---|---|---|
+| `explain_node` | concept name | position (degree percentile), causal role, growth hints | no |
+| `find_path` | two concept names | shortest path and the nodes in between | no |
+| `causal_chain` | concept name | upstream / downstream causal relations | no |
+| `graph_summary` | — | size, density, weak spots, next actions | no |
+| `rebuild_graph` | — | re-parses the wiki and saves `graph.json` | **yes** (`graph.json` only) |
+
+`--vault` accepts either the `wiki/` folder or the vault root created by `init`. `graph.json` is saved next to the `wiki/` folder unless you pass `--graph`. The causal-callout syntax currently uses Korean relation words (see below). English relation words are planned.
+
+Part of [Jogakbo](https://github.com/jogakbo), but usable on its own. Issues are welcome in English or Korean.
+
+---
+
+## 한국어 소개
+
 [Andrej Karpathy's LLM Wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)을 MCP 서버로 구현한 프로젝트입니다. 마크다운 위키를 지식 그래프로 변환하고, 어떤 LLM 클라이언트에서든 탐색·분석할 수 있습니다.
 
 ## 핵심 아이디어
@@ -50,29 +87,21 @@ my-brain/
 
 ### Step 1: MCP 클라이언트에 등록
 
-Claude Desktop (`claude_desktop_config.json`):
+`init` 이 마지막에 출력하는 설정 줄을 그대로 붙여 넣으면 됩니다. 경로는 **절대 경로**로 적으세요. MCP 클라이언트는 셸을 거치지 않고 서버를 띄우므로 `~` 를 풀어 주지 않습니다(0.1.1부터는 brainforge가 직접 풉니다).
+
+Claude Desktop (`claude_desktop_config.json`), Kiro / Cursor / VS Code (`mcp.json`) 모두 같은 모양입니다:
 ```json
 {
   "mcpServers": {
-    "wiki": {
+    "brainforge": {
       "command": "uvx",
-      "args": ["brainforge-mcp", "--vault", "~/my-brain/wiki"]
+      "args": ["brainforge-mcp", "--vault", "/Users/me/my-brain/wiki"]
     }
   }
 }
 ```
 
-Kiro / Cursor / VS Code (`mcp.json`):
-```json
-{
-  "mcpServers": {
-    "wiki": {
-      "command": "uvx",
-      "args": ["brainforge-mcp", "--vault", "~/my-brain/wiki"]
-    }
-  }
-}
-```
+Windows에서는 `"C:\\Users\\me\\my-brain\\wiki"` 처럼 역슬래시를 두 번 씁니다. `--vault` 에는 `wiki/` 폴더나 `init` 으로 만든 볼트 루트(`my-brain`) 어느 쪽을 줘도 됩니다.
 
 ### Step 2: 원본 자료 넣기
 
@@ -213,13 +242,15 @@ sources: [raw/articles/2026-04-17_lora-explained.md]
 
 ## 도구 목록
 
-| 도구 | 설명 | 누가 호출? |
-|------|------|-----------|
-| `explain_node` | 노드 프로파일 — 위치 분석, 인과 역할, 성장 제안 | LLM이 자동 호출 |
-| `find_path` | 두 개념 간 최단 경로 — 연결 강도, 매개 노드 해석 | LLM이 자동 호출 |
-| `causal_chain` | 인과 네트워크 — 상류/하류, 관계 자연어 해석 | LLM이 자동 호출 |
-| `graph_summary` | 위키 건강 리포트 — 규모, 밀도, 행동 제안 | LLM이 자동 호출 |
-| `rebuild_graph` | 그래프 재빌드 — 마크다운 변경 후 갱신 | LLM이 자동 호출 |
+| 도구 | 입력 | 돌려주는 것 | 쓰기 |
+|------|------|-----------|------|
+| `explain_node` | 개념 이름 | 노드 프로파일 — 위치 분석, 인과 역할, 성장 제안 | 없음 |
+| `find_path` | 개념 이름 두 개 | 최단 경로 — 연결 강도, 매개 노드 해석 | 없음 |
+| `causal_chain` | 개념 이름 | 인과 네트워크 — 상류/하류, 관계 자연어 해석 | 없음 |
+| `graph_summary` | 없음 | 위키 건강 리포트 — 규모, 밀도, 행동 제안 | 없음 |
+| `rebuild_graph` | 없음 | 그래프 재빌드 — 마크다운 변경 후 갱신 | `graph.json` |
+
+> 그래프는 서버가 처음 쓸 때 한 번 만들고 기억합니다. 위키를 고친 뒤에는 `rebuild_graph` 를 불러야 새 내용이 반영됩니다.
 
 > **참고**: 위키 페이지 생성/수정은 MCP 도구가 아닌 LLM이 직접 파일을 작성합니다.
 > brainforge-mcp는 "읽기 + 분석" 전문이고, "쓰기"는 LLM의 역할입니다.
@@ -242,6 +273,17 @@ sources: [raw/articles/2026-04-17_lora-explained.md]
 ## 기존 옵시디언 볼트에 적용
 
 이미 옵시디언을 사용 중이라면 `wiki/` 폴더를 볼트 안에 만들고 `--vault` 옵션으로 지정하면 됩니다. 기존 `[[위키링크]]`를 자동으로 파싱합니다.
+
+## 문제 해결 (Troubleshooting)
+
+| 증상 | 확인할 것 |
+|---|---|
+| 클라이언트에 도구가 안 보임 | `uvx` 가 PATH 에 있는지(`uvx --version`), 설정 JSON 문법, 클라이언트 재시작. 클라이언트 로그에 `위키 폴더가 없습니다` 가 있으면 `--vault` 경로를 고치세요 |
+| 위키를 고쳤는데 답이 예전 그대로 | `rebuild_graph` 를 부르세요 (자동 갱신은 다음 버전 예정) |
+| Windows 에서 경로 오류 | JSON 안에서는 `C:\\Users\\...` 처럼 역슬래시를 두 번 |
+| 설치된 버전 확인 | `uvx brainforge-mcp --version` |
+
+변경 기록은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
 ## 라이선스
 

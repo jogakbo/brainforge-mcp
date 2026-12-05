@@ -1,4 +1,4 @@
-"""llm-wiki-mcp MCP 서버 — 지식 그래프 기반 위키 탐색 도구."""
+"""brainforge-mcp MCP 서버 — 지식 그래프 기반 위키 탐색 도구."""
 
 from __future__ import annotations
 
@@ -18,8 +18,10 @@ if _src not in _sys.path:
     _sys.path.insert(0, _src)
 
 try:
+    from . import __version__
     from .graph import WikiGraph
 except ImportError:
+    from llm_wiki_mcp import __version__
     from llm_wiki_mcp.graph import WikiGraph
 
 # ── 전역 상태 ──────────────────────────────────────────────
@@ -28,7 +30,7 @@ _graph: WikiGraph | None = None
 _wiki_dir: Path | None = None
 _graph_path: Path | None = None
 
-mcp = FastMCP(name="LLM Wiki MCP")
+mcp = FastMCP(name="brainforge")
 
 
 def _get_graph() -> WikiGraph:
@@ -412,7 +414,7 @@ updated: {date}
 
 ## [{date}] init | 위키 초기화
 
-- llm-wiki-mcp init으로 생성됨
+- brainforge-mcp init으로 생성됨
 """,
     "output/.gitkeep": "",
 }
@@ -440,27 +442,52 @@ def init_vault(vault_path: str) -> None:
     print(f"\n다음 단계:")
     print(f"  1. raw/ 폴더에 논문, 기사, 메모를 넣으세요")
     print(f"  2. MCP 클라이언트에 등록:")
-    print(f'     "wiki": {{"command": "uvx", "args": ["llm-wiki-mcp", "--vault", "{vault}"]}}')
+    print(f'     "brainforge": {{"command": "uvx", "args": ["brainforge-mcp", "--vault", {json.dumps(str(vault / "wiki"))}]}}')
 
 
 # ── 엔트리포인트 ───────────────────────────────────────────
 
+def resolve_paths(vault: str | None, graph: str | None) -> tuple[Path, Path]:
+    """--vault/--graph 를 실제 경로로 푼다.
+
+    - `~` 와 상대 경로를 푼다. MCP 클라이언트는 셸을 거치지 않아 `~` 를 풀어 주지 않는다.
+    - `init` 으로 만든 볼트 루트를 주면 그 안의 `wiki/` 를 쓴다.
+    - --vault 가 없으면 현재 폴더의 `wiki/` 를 쓰되, 없으면 오류로 멈춘다
+      (MCP 클라이언트마다 작업 폴더가 달라 엉뚱한 곳을 조용히 읽지 않게).
+    - graph.json 은 기본으로 위키 폴더의 부모(볼트 루트)에 둔다.
+    """
+    if vault:
+        wiki = Path(vault).expanduser().resolve()
+        if (wiki / "wiki").is_dir() and not (wiki / "index.md").exists():
+            wiki = wiki / "wiki"
+    else:
+        wiki = Path("wiki").resolve()
+        print(f"brainforge-mcp: --vault 가 없어 현재 폴더의 위키를 씁니다: {wiki}", file=sys.stderr)
+    if not wiki.is_dir():
+        raise SystemExit(
+            f"brainforge-mcp: 위키 폴더가 없습니다: {wiki}\n"
+            "  --vault 에 위키 폴더의 절대 경로를 주세요 (예: --vault /Users/me/my-brain/wiki).\n"
+            "  새로 만들려면: brainforge-mcp init <폴더>")
+    graph_path = Path(graph).expanduser().resolve() if graph else wiki.parent / "graph.json"
+    return wiki, graph_path
+
+
 def main():
-    parser = argparse.ArgumentParser(description="LLM Wiki MCP Server")
+    parser = argparse.ArgumentParser(prog="brainforge-mcp", description="brainforge MCP server")
     parser.add_argument("command", nargs="?", default="serve", choices=["serve", "init"])
     parser.add_argument("--vault", type=str, help="위키 볼트 경로")
-    parser.add_argument("--graph", type=str, help="graph.json 저장 경로")
+    parser.add_argument("--graph", type=str, help="graph.json 저장 경로 (기본: 위키 폴더의 부모)")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("path", nargs="?", help="init 시 볼트 경로")
     args = parser.parse_args()
 
     if args.command == "init":
         vault = args.path or args.vault or "."
-        init_vault(vault)
+        init_vault(str(Path(vault).expanduser()))
         return
 
     global _wiki_dir, _graph_path
-    _wiki_dir = Path(args.vault) if args.vault else Path("wiki")
-    _graph_path = Path(args.graph) if args.graph else _wiki_dir.parent / "graph.json"
+    _wiki_dir, _graph_path = resolve_paths(args.vault, args.graph)
     mcp.run()
 
 

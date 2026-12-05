@@ -1,6 +1,6 @@
 [project]
 name = "brainforge-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server for Karpathy-style LLM Wiki — turn your markdown notes into an AI-powered knowledge graph"
 readme = "README.md"
 license = {text = "MIT"}
@@ -17,19 +17,24 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: Markdown",
 ]
 dependencies = [
-    "fastmcp>=3.0.0",
+    "fastmcp>=3.0.0,<4",
 ]
 
 [project.scripts]
 brainforge-mcp = "llm_wiki_mcp.server:main"
 
 [project.urls]
-Homepage = "https://github.com/mengro1102/brainforge-mcp"
-Repository = "https://github.com/mengro1102/brainforge-mcp"
+Homepage = "https://github.com/jogakbo/brainforge-mcp"
+Repository = "https://github.com/jogakbo/brainforge-mcp"
+Issues = "https://github.com/jogakbo/brainforge-mcp/issues"
+Changelog = "https://github.com/jogakbo/brainforge-mcp/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pytest>=8"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_wiki_mcp"]
