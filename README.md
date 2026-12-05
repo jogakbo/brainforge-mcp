@@ -31,9 +31,17 @@ Then ask your assistant: *"Give me a graph_summary of my wiki."*
 | `find_path` | two concept names | shortest path and the nodes in between | no |
 | `causal_chain` | concept name | upstream / downstream causal relations | no |
 | `graph_summary` | — | size, density, weak spots, next actions | no |
+| `search_wiki` | question | ranked reading list (path, score, why) over links, `related:`, `sources:` | no |
+| `read_page` | path, optional `L10-L40` range | page text with a `source: <path> L<a>-L<b>` header to cite | no |
+| `cite_check` | path, quote | whether the quote is really in the page, and its line range | no |
+| `lint_wiki` | — | integrity report: frontmatter, broken links, sources, IDs | no |
+| `suggest_links` | count | source pages not linked to any concept, with candidates | no |
+| `ingest` | optional raw file | which `raw/` files are not ingested yet, with a page-writing guide | no |
 | `rebuild_graph` | — | re-parses the wiki and saves `graph.json` | **yes** (`graph.json` only) |
 
-`--vault` accepts either the `wiki/` folder or the vault root created by `init`. `graph.json` is saved next to the `wiki/` folder unless you pass `--graph`. The causal-callout syntax currently uses Korean relation words (see below). English relation words are planned.
+Typical flow: `search_wiki` → `read_page` on the top 2–4 paths → answer and cite the `source:` line → `cite_check` any sentence you quote. Every tool except `rebuild_graph` is marked read-only (`readOnlyHint`). Your LLM writes the pages; brainforge never edits them.
+
+`--vault` accepts either the `wiki/` folder or the vault root created by `init`. The graph follows wiki edits automatically (0.2+). `graph.json` is written only by `rebuild_graph`, next to the `wiki/` folder unless you pass `--graph`. The causal-callout syntax currently uses Korean relation words (see below). English relation words are planned.
 
 Part of [Jogakbo](https://github.com/jogakbo), but usable on its own. Issues are welcome in English or Korean.
 
@@ -82,7 +90,9 @@ my-brain/
 │   ├── syntheses/
 │   ├── index.md
 │   └── log.md
-└── output/           # 블로그, 포트폴리오 등
+├── output/           # 블로그, 포트폴리오 등
+├── CONTEXT.md        # 나는 누구인가 · 위키 운영 규칙 (ingest 가 읽음)
+└── .templates/       # Obsidian Web Clipper 템플릿 (기사·논문·유튜브)
 ```
 
 ### Step 1: MCP 클라이언트에 등록
@@ -186,7 +196,7 @@ sources: [raw/articles/2026-04-17_lora-explained.md]
 ```
 "위키 그래프 재빌드해줘"
 ```
-→ `rebuild_graph` 도구가 호출되어 wiki/ 마크다운에서 위키링크 + 인과 관계를 파싱하여 graph.json 생성.
+→ `rebuild_graph` 도구가 호출되어 wiki/ 마크다운에서 위키링크 + 인과 관계를 파싱하여 graph.json 생성. (0.2부터는 이 단계 없이도 다른 도구가 바뀐 위키를 바로 읽습니다.)
 
 ### Step 5: 지식 탐색 (MCP 도구)
 
@@ -248,12 +258,15 @@ sources: [raw/articles/2026-04-17_lora-explained.md]
 | `find_path` | 개념 이름 두 개 | 최단 경로 — 연결 강도, 매개 노드 해석 | 없음 |
 | `causal_chain` | 개념 이름 | 인과 네트워크 — 상류/하류, 관계 자연어 해석 | 없음 |
 | `graph_summary` | 없음 | 위키 건강 리포트 — 규모, 밀도, 행동 제안 | 없음 |
-| `rebuild_graph` | 없음 | 그래프 재빌드 — 마크다운 변경 후 갱신 | `graph.json` |
 | `search_wiki` | 질문 | 읽을 파일 목록 (그래프 확장, 본문 폴백, 한국어 조사 처리) | 없음 |
+| `read_page` | 경로, 범위(`L10-L40`, 선택) | 페이지 본문과 인용할 위치 `source: 경로 L시작-L끝` | 없음 |
+| `cite_check` | 경로, 인용문 | 인용문이 실제로 있는지와 그 줄 위치 | 없음 |
 | `lint_wiki` | 없음 | 무결성 검사 — YAML·중복 키·깨진 링크·출처·식별자·언어 누출 | 없음 |
 | `suggest_links` | 개수 | 개념에 연결되지 않은 소스 페이지와 후보 개념 (쓰기는 사용자 승인 후) | 없음 |
+| `ingest` | raw 파일(선택) | 아직 위키에 넣지 않은 `raw/` 파일과 페이지 작성 안내 | 없음 |
+| `rebuild_graph` | 없음 | 그래프 재빌드 후 `graph.json` 저장 | `graph.json` |
 
-> 그래프는 서버가 처음 쓸 때 한 번 만들고 기억합니다. 위키를 고친 뒤에는 `rebuild_graph` 를 불러야 새 내용이 반영됩니다.
+> 0.2부터 위키를 고치면 다음 도구 호출 때 그래프가 저절로 다시 만들어집니다. `rebuild_graph` 는 `graph.json` 파일로 남기고 싶을 때만 부르면 됩니다.
 
 > **참고**: 위키 페이지 생성/수정은 MCP 도구가 아닌 LLM이 직접 파일을 작성합니다.
 > brainforge-mcp는 "읽기 + 분석" 전문이고, "쓰기"는 LLM의 역할입니다.
@@ -261,21 +274,15 @@ sources: [raw/articles/2026-04-17_lora-explained.md]
 ### v0.2 도구 사용 흐름
 
 ```
-"LoRA 관련해서 내 위키에 뭐가 있어?"   → search_wiki("LoRA")   → 상위 2~4개 파일만 읽고 답변
+"LoRA 관련해서 내 위키에 뭐가 있어?"   → search_wiki("LoRA")   → 상위 2~4개를 read_page 로 읽고, source: 줄을 출처로 답변
+"이 문장 정말 위키에 있어?"            → cite_check(경로, 문장) → NOT FOUND 면 그 인용은 쓰지 않음
+"raw 에 새로 넣은 거 있어?"            → ingest()              → 안내대로 위키 페이지 작성
 "방금 인제스트한 거 점검해줘"          → lint_wiki()           → [E]를 고치고 PASS 될 때까지 반복
 "아직 연결 안 된 소스 있어?"           → suggest_links()       → 읽고 제안 → 승인 후 related: 추가
 ```
 
 `lint_wiki` 는 brainforge 볼트 구조(`init` 결과)에 맞춘 기본값을 씁니다. 아직 없는 페이지로 가는 `[[링크]]` 는
 오류가 아니라 경고(성장 제안)로 처리합니다. 볼트에 `wiki-lint.json` 을 두면 설정을 바꿀 수 있습니다.
-
-## English summary
-
-brainforge-mcp is an MCP server for Karpathy-style LLM wikis (works with Obsidian vaults).
-Tools: `explain_node`, `find_path`, `causal_chain`, `graph_summary`, `rebuild_graph`, plus in v0.2
-`search_wiki` (question → ranked reading list via the link graph), `lint_wiki` (integrity check after
-edits) and `suggest_links` (unlinked source pages with candidate concepts). The v0.2 engines are
-shared with the [mengro-agent-skills](https://github.com/mengro1102) SKILL.md collection.
 
 ## 인과 관계 표기
 
@@ -301,7 +308,7 @@ shared with the [mengro-agent-skills](https://github.com/mengro1102) SKILL.md co
 | 증상 | 확인할 것 |
 |---|---|
 | 클라이언트에 도구가 안 보임 | `uvx` 가 PATH 에 있는지(`uvx --version`), 설정 JSON 문법, 클라이언트 재시작. 클라이언트 로그에 `위키 폴더가 없습니다` 가 있으면 `--vault` 경로를 고치세요 |
-| 위키를 고쳤는데 답이 예전 그대로 | `rebuild_graph` 를 부르세요 (자동 갱신은 다음 버전 예정) |
+| 위키를 고쳤는데 답이 예전 그대로 | 0.2부터는 저절로 갱신됩니다. 0.1.x 라면 `rebuild_graph` 를 부르거나 업그레이드하세요 |
 | Windows 에서 경로 오류 | JSON 안에서는 `C:\\Users\\...` 처럼 역슬래시를 두 번 |
 | 설치된 버전 확인 | `uvx brainforge-mcp --version` |
 

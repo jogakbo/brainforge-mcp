@@ -41,7 +41,7 @@ _graph: WikiGraph | None = None
 _wiki_dir: Path | None = None
 _graph_path: Path | None = None
 
-mcp = FastMCP(name="brainforge")
+mcp = FastMCP(name="brainforge", version=__version__)
 
 
 _graph_sig: tuple[int, float] | None = None
@@ -927,7 +927,7 @@ def main():
 
     global _wiki_dir, _graph_path
     _wiki_dir, _graph_path = resolve_paths(args.vault, args.graph)
-    mcp.run()
+    mcp.run(show_banner=False)
 
 
 if __name__ == "__main__":

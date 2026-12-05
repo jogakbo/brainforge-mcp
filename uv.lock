@@ -86,6 +86,7 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastmcp" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -96,7 +97,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "fastmcp", specifier = ">=3.0.0,<4" }]
+requires-dist = [
+    { name = "fastmcp", specifier = ">=3.0.0,<4" },
+    { name = "pyyaml", specifier = ">=6" },
+]
 
 [package.metadata.requires-dev]
 dev = [

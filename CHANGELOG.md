@@ -2,12 +2,19 @@
 
 ## 0.2.0 (unreleased)
 
-- New tools: `search_wiki`, `lint_wiki`, `suggest_links` (English output). Engines are
-  vendored from mengro-agent-skills (`src/llm_wiki_mcp/engines/`).
-- `lint_wiki` defaults match the `init` vault layout: no `type:` required, `sources:`
-  resolved from the vault root, unwritten `[[pages]]` reported as warnings.
-- Example vault now ships `examples/raw/articles/` so its `sources:` resolve.
-- Tests (`tests/`) and GitHub Actions CI.
+### Added
+- `search_wiki`: question → ranked reading list over wikilinks, `related:` and `sources:`, full-text fallback, Korean particles handled.
+- `read_page`: read a page (frontmatter skipped, optional `L10-L40` range, cut at whole lines). The first line is `source: <path> L<a>-L<b>` so answers can cite the exact range.
+- `cite_check`: confirm a quote is really in a page (exact, then ignoring spaces, punctuation and case across up to 4 lines) and get its line range.
+- `lint_wiki`, `suggest_links`. Engines vendored from mengro-agent-skills (`src/llm_wiki_mcp/engines/`).
+- `ingest`: lists `raw/` files not yet ingested (per `wiki/log.md`) with a page-writing guide from `CONTEXT.md`.
+- `init` also creates `CONTEXT.md` and Obsidian Web Clipper templates in `.templates/`.
+
+### Changed
+- The graph follows wiki edits: if any page changed, the next tool call rebuilds it in memory. No more stale answers until `rebuild_graph`.
+- Only `rebuild_graph` writes (`graph.json`). Every other tool is read-only and marked so with MCP tool annotations (`readOnlyHint`).
+- `pyyaml` is now a declared dependency.
+- CI runs `pytest` with uv on Linux and Windows, Python 3.10 and 3.13.
 
 ## 0.1.1 — 2026-12-05
 
