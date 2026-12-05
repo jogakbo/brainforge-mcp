@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import sys
+from builtins import range as builtins_range
 from collections import deque
 from pathlib import Path
 
@@ -43,16 +44,31 @@ _graph_path: Path | None = None
 mcp = FastMCP(name="brainforge")
 
 
+_graph_sig: tuple[int, float] | None = None
+
+
+def _wiki_sig() -> tuple[int, float]:
+    """(페이지 수, 가장 최근 수정 시각). 위키가 바뀌었는지 보는 값."""
+    files = list(Path(_wiki_dir).rglob("*.md"))
+    return len(files), max((f.stat().st_mtime for f in files), default=0.0)
+
+
 def _get_graph() -> WikiGraph:
-    global _graph
-    if _graph is None:
+    """그래프를 돌려준다. 위키가 바뀌었으면 메모리에서 다시 만든다(0.2).
+
+    graph.json 은 `rebuild_graph` 만 쓴다. 다른 도구는 읽기 전용이다.
+    저장된 graph.json 이 위키보다 오래됐으면 쓰지 않고 새로 만든다.
+    """
+    global _graph, _graph_sig
+    sig = _wiki_sig()
+    if _graph is None or sig != _graph_sig:
         _graph = WikiGraph(_wiki_dir)
-        if _graph_path and _graph_path.exists():
+        if (_graph_sig is None and _graph_path and _graph_path.exists()
+                and _graph_path.stat().st_mtime >= sig[1]):
             _graph.load(_graph_path)
         else:
             _graph.build()
-            if _graph_path:
-                _graph.save(_graph_path)
+        _graph_sig = sig
     return _graph
 
 
@@ -79,7 +95,7 @@ def _relation_meaning(relation: str) -> str:
 
 # ── 도구: explain_node ─────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def explain_node(query: str) -> str:
     """노드의 상세 정보와 연결 관계를 조회한다.
     노드 이름이나 ID의 일부를 입력하면 해당 노드의 카테고리, 파일 경로,
@@ -182,7 +198,7 @@ def explain_node(query: str) -> str:
 
 # ── 도구: find_path ────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def find_path(start: str, end: str) -> str:
     """두 노드 사이의 최단 경로를 BFS로 탐색한다.
 
@@ -253,7 +269,7 @@ def find_path(start: str, end: str) -> str:
 
 # ── 도구: causal_chain ─────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def causal_chain(query: str) -> str:
     """특정 노드와 관련된 모든 인과 관계를 조회한다.
 
@@ -306,7 +322,7 @@ def causal_chain(query: str) -> str:
 
 # ── 도구: graph_summary ────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def graph_summary() -> str:
     """현재 위키 그래프의 전체 요약 통계를 반환한다."""
     g = _get_graph()
@@ -367,12 +383,13 @@ def graph_summary() -> str:
 
 # ── 도구: rebuild_graph ────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
 def rebuild_graph() -> str:
     """위키 마크다운을 파싱하여 그래프를 재빌드한다."""
-    global _graph
+    global _graph, _graph_sig
     _graph = WikiGraph(_wiki_dir)
     _graph.build()
+    _graph_sig = _wiki_sig()
     if _graph_path:
         meta = _graph.save(_graph_path)
         return (f"그래프 재빌드 완료: {meta['total_nodes']}노드, "
@@ -437,7 +454,7 @@ def extract_keywords(text: str) -> list[str]:
 
 # ── 도구: ingest ───────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def ingest(file_path: str | None = None) -> str:
     """raw/ 디렉터리의 미인제스트 파일을 탐지하고 위키 페이지 생성 가이드를 반환한다.
 
@@ -622,7 +639,7 @@ class _Args:
         self.__dict__.update(kw)
 
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def search_wiki(query: str, hops: int = 1, limit: int = 8) -> str:
     """Find which wiki pages to read for a question. Returns a ranked READING LIST
     (path, score, why), not page bodies: read only the top 2-4 paths, then answer
@@ -634,7 +651,7 @@ def search_wiki(query: str, hops: int = 1, limit: int = 8) -> str:
     return _gq.render("search", res)
 
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def lint_wiki() -> str:
     """Integrity check of the wiki after edits: invalid/duplicate YAML frontmatter,
     broken [[wikilinks]] and links, missing sources, arXiv IDs corrupted by YAML
@@ -650,7 +667,7 @@ def lint_wiki() -> str:
     return _wl.render_markdown(_wl.Linter(root, cfg).run())
 
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
 def suggest_links(n: int = 3) -> str:
     """Source/reference pages that are not linked to any concept yet, with
     candidate concepts whose names appear in them. Candidates are word matches,
@@ -676,6 +693,110 @@ def suggest_links(n: int = 3) -> str:
         out.append(f"  candidates: {', '.join(cands) if cands else '(none: choose from the concept list or skip)'}")
     out += ["", "Read each page before proposing links. Ask the user before writing `related:`."]
     return "\n".join(out)
+
+
+# ── v0.2: read and cite (same shape as Jogakbo's jogakbo-kb) ─────────────
+
+_RANGE_RE = re.compile(r"^L(\d+)-L(\d+)$")
+
+
+def _page(path: str) -> tuple[Path, str] | None:
+    """위키 안의 페이지만 연다. (파일, 위키 기준 경로)."""
+    root = Path(_wiki_dir).resolve()
+    rel = (path or "").strip().replace("\\", "/").removeprefix("wiki/")
+    if rel and not rel.endswith(".md"):
+        rel += ".md"
+    f = (root / rel).resolve()
+    if root not in f.parents or not f.is_file():
+        return None
+    return f, f.relative_to(root).as_posix()
+
+
+def _body_start(lines: list[str]) -> int:
+    """머리말(---) 다음 줄 번호(1부터). 머리말이 없으면 1."""
+    if lines and lines[0].strip() == "---":
+        for i, x in enumerate(lines[1:], 2):
+            if x.strip() == "---":
+                return i + 1
+    return 1
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
+def read_page(path: str, range: str = "", max_chars: int = 8000) -> str:  # noqa: A002
+    """Read one wiki page. `path` is as search_wiki returns it (e.g. concepts/lora.md).
+    Without `range` the YAML frontmatter is skipped. The first line is
+    `source: <path> L<a>-L<b>`: cite exactly that range, never narrower line
+    numbers you guessed. `range` looks like "L10-L40". Long pages are cut at a
+    whole line and the last line says which range to read next."""
+    got = _page(path)
+    if not got:
+        return f"Not found: {path}. Use a path returned by search_wiki."
+    f, rel = got
+    lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    if range:
+        m = _RANGE_RE.match(range.strip())
+        if not m:
+            return 'range must look like "L10-L40".'
+        a, b = max(1, int(m.group(1))), min(len(lines), int(m.group(2)))
+    else:
+        a, b = _body_start(lines), len(lines)
+    if a > b:
+        return f"source: {rel} (no lines in that range; the page has {len(lines)} lines)"
+    budget = min(max(200, int(max_chars)), 40000)
+    out, used, end = [], 0, a - 1
+    for i in builtins_range(a, b + 1):
+        line = lines[i - 1]
+        if out and used + len(line) + 1 > budget:
+            break
+        out.append(line)
+        used += len(line) + 1
+        end = i
+    text = f"source: {rel} L{a}-L{end} (of {len(lines)} lines)\n\n" + "\n".join(out)
+    if end < b:
+        text += f'\n\n[truncated] continue with range="L{end + 1}-L{b}"'
+    return text
+
+
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
+def cite_check(path: str, quote: str) -> str:
+    """Check that a quote really appears in a wiki page and get its line range.
+    Use it before quoting a page in an answer. Exact line match first; then a
+    match that ignores spaces, punctuation and case across up to 4 lines.
+    If it says NOT FOUND, do not use that quote."""
+    got = _page(path)
+    if not got:
+        return f"Not found: {path}. Use a path returned by search_wiki."
+    f, rel = got
+    q = (quote or "").strip().strip("\"'“”‘’")
+    nq = _norm(q)
+    if len(nq) < 6:
+        return "Quote is too short (need at least 6 letters or digits)."
+    lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    found = None
+    for i, line in enumerate(lines):
+        if q in line:
+            found = ("exact", i, i)
+            break
+    if not found:
+        keys = [_norm(x) for x in lines]
+        for i in builtins_range(len(lines)):
+            joined = ""
+            for j in builtins_range(i, min(len(lines), i + 4)):
+                joined += keys[j]
+                if nq in joined:
+                    found = ("normalized", i, j)
+                    break
+            if found:
+                break
+    if not found:
+        return f"NOT FOUND in {rel}. Do not use this quote."
+    kind, a, b = found
+    ctx = "\n".join("> " + x for x in lines[max(0, a - 1):min(len(lines), b + 2)])
+    return f"FOUND ({kind}): {rel} L{a + 1}-L{b + 1}\n\n{ctx}"
 
 
 # ── init 명령 ──────────────────────────────────────────────

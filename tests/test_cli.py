@@ -62,6 +62,9 @@ def test_tools_on_example_wiki(tmp_path):
             names = {t.name for t in await c.list_tools()}
             assert {"explain_node", "find_path", "causal_chain", "graph_summary", "rebuild_graph"} <= names
             r = await c.call_tool("graph_summary", {})
+            # 0.2: 조회 도구는 읽기 전용 — graph.json 은 rebuild_graph 만 쓴다.
+            assert not (tmp_path / "graph.json").exists()
+            await c.call_tool("rebuild_graph", {})
             return r
 
     r = asyncio.run(run())
