@@ -383,6 +383,55 @@ def rebuild_graph() -> str:
 
 LOG_PATH_RE = re.compile(r"(raw/\S+\.md)")
 
+# ── 키워드 추출 유틸리티 ───────────────────────────────────
+
+STOPWORDS_KO: set[str] = {
+    "은", "는", "이", "가", "을", "를", "의", "에", "에서",
+    "로", "으로", "와", "과", "도", "만", "까지", "부터",
+    "에게", "한테", "께",
+}
+
+_PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
+
+# 불용어를 토큰 끝에서 제거하기 위한 패턴 (긴 것부터 매칭)
+_STOPWORD_SUFFIX_RE = re.compile(
+    r"(" + "|".join(sorted(STOPWORDS_KO, key=len, reverse=True)) + r")$"
+)
+
+
+def extract_keywords(text: str) -> list[str]:
+    """텍스트에서 키워드를 추출한다.
+
+    간단한 토큰화(공백+구두점 분리) 후 한국어 불용어를 제거하고
+    영어 단어는 소문자로 변환한다. 외부 NLP 라이브러리 의존 없음.
+
+    Args:
+        text: 키워드를 추출할 원본 텍스트
+
+    Returns:
+        중복 제거된 키워드 리스트
+    """
+    # 구두점을 공백으로 치환하여 토큰 분리
+    cleaned = _PUNCT_RE.sub(" ", text)
+    tokens = cleaned.split()
+
+    seen: set[str] = set()
+    keywords: list[str] = []
+    for token in tokens:
+        # 토큰 끝에 붙은 한국어 불용어(조사) 제거
+        stripped = _STOPWORD_SUFFIX_RE.sub("", token)
+        # 토큰 자체가 불용어이면 건너뜀
+        if not stripped or token in STOPWORDS_KO:
+            continue
+        # 영어 단어는 소문자화
+        normalized = stripped.lower() if stripped.isascii() else stripped
+        if not normalized:
+            continue
+        if normalized not in seen:
+            seen.add(normalized)
+            keywords.append(normalized)
+    return keywords
+
 
 # ── 도구: ingest ───────────────────────────────────────────
 
