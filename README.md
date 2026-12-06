@@ -4,6 +4,8 @@
 
 > Turn your markdown notes into an AI-powered knowledge graph.
 
+> **Part of [Jogakbo](https://github.com/jogakbo)** (조각보), a personal AI team that runs on your own PC. brainforge-mcp is its knowledge component: the assistant and the agent studio search and cite the wiki through it. It also works on its own with any MCP client.
+
 **brainforge-mcp** is an MCP server that reads a folder of markdown notes (an Obsidian vault or a Karpathy-style LLM wiki), builds a graph from `[[wikilinks]]` and causal callouts, and lets any MCP client ask where a concept sits, how two ideas connect, and what the wiki is missing. It is read-and-analyze only. Your LLM writes the pages; brainforge reads the structure.
 
 ### Quick start (30 seconds)
