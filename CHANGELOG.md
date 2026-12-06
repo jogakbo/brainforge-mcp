@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — 2026-12-06
+
+### Changed
+- Package contact email is now the project address (jogakbo.dev@gmail.com). No code changes.
+
 ## 0.2.0 — 2026-12-06
 
 ### Added

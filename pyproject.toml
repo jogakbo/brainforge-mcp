@@ -1,12 +1,12 @@
 [project]
 name = "brainforge-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "MCP server for Karpathy-style LLM Wiki — turn your markdown notes into an AI-powered knowledge graph"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 authors = [
-    {name = "Myungro Lee", email = "leeroy7321@gmail.com"},
+    {name = "Myungro Lee", email = "jogakbo.dev@gmail.com"},
 ]
 keywords = ["mcp", "knowledge-graph", "wiki", "obsidian", "second-brain", "pkm", "llm"]
 classifiers = [
