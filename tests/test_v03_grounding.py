@@ -125,7 +125,7 @@ def test_korean_rules_optional():
     assert any("프리텐다드" in w for w in grounding.check_sentence("프리텐다드 기반 모형이다.", src, src.splitlines()))
 
 
-STUDIO = Path(os.environ.get("JOGAKBO_STUDIO", r"D:\jogakbo\studio")) / "kb_gate.py"
+STUDIO = Path(os.environ.get("JOGAKBO_STUDIO", "../studio")) / "kb_gate.py"
 
 
 @pytest.mark.skipif(not STUDIO.exists(), reason="Jogakbo studio checkout not present")

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.3)
+## 0.3.0 — 2026-12-16
 
 ### Changed
 - README: brainforge-mcp's job is grounding — the agent answers from your wiki, cites the exact lines, and a machine checks the citations.
