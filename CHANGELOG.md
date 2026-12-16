@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `check_page` no longer flags generated blocks (`<!-- auto:NAME -->` … `<!-- /auto:NAME -->`, such as a script-maintained paper list) or one-line HTML comments as unsupported claims.
+
 ## 0.3.1 — 2026-12-16
 
 ### Added

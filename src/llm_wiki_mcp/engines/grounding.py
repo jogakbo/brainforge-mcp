@@ -83,11 +83,22 @@ def split_frontmatter(text: str) -> tuple[str, str, int]:
 
 def claims(body: str, start: int = 1) -> list[tuple[int, str]]:
     """Sentences worth checking: skips headings, quotes, code, table header rows, link-only lines
-    and source/related sections. Table rows become one sentence."""
-    out, skip, code = [], False, False
+    and source/related sections. Table rows become one sentence.
+
+    Generated blocks (``<!-- auto:NAME -->`` … ``<!-- /auto:NAME -->``, e.g. a daily
+    script's paper list) and one-line HTML comments are not claims, so they are skipped."""
+    out, skip, code, auto = [], False, False, False
     lines = body.splitlines()
     for i, ln in enumerate(lines):
         s = ln.strip()
+        if re.match(r"<!--\s*auto:", s):
+            auto = not re.search(r"<!--\s*/auto:", s)
+            continue
+        if re.match(r"<!--\s*/auto:", s):
+            auto = False
+            continue
+        if auto or (s.startswith("<!--") and s.endswith("-->")):
+            continue
         if s.startswith("```"):
             code = not code
             continue

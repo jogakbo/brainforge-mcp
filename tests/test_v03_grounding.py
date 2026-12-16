@@ -137,3 +137,17 @@ def test_korean_block_matches_studio_kb_gate():
     a, b, c = gate.index("NAME = re.compile"), gate.index("def raw_offset"), gate.index("def check_lines")
     want = (gate[a:b] + gate[b:c][gate[b:c].index("\n\n\n") + 3:]).rstrip() + "\n"
     assert block == want, "re-run the copy from studio kb_gate.py (see grounding_ko docstring)"
+
+
+def test_auto_blocks_and_comments_are_not_claims():
+    body = (
+        "Model X reaches 91.2 on Bench.\n"
+        "<!-- auto:papers — refresh_links.py rewrites this daily. -->\n"
+        "- [[some-paper]] scored 77.7 on Other\n"
+        "<!-- /auto:papers -->\n"
+        "<!-- a note for editors, 12345 -->\n"
+        "Model Y reaches 50.5 on Bench.\n"
+    )
+    got = [t for _, t in grounding.claims(body)]
+    assert any("91.2" in t for t in got) and any("50.5" in t for t in got)
+    assert not any("77.7" in t or "auto" in t or "12345" in t for t in got)
