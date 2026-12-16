@@ -76,6 +76,13 @@ DEFAULT_CONFIG: dict = {
     "leak_scripts": ["han", "thai"],
     "leak_allow_files": ["README.md", "glossary.md"],
     "wikilink_ignore": ["wikilinks", "link", "slug", "page-slug", "xxx", "..."],
+    # Optional source-kind checks (off by default; ported from the Jogakbo wiki):
+    #  "source_kind": warn when a reference page's kind (paper, blog, community, ...) can be
+    #                 neither read from `source_kind:` nor computed from its sources.
+    #  "line_kind":   check per-line source tags `〔kind:community〕` and warn about
+    #                 untagged lines that look like numbers from a different kind of source.
+    "source_kind": False,
+    "line_kind": False,
 }
 
 SCRIPT_RANGES = {
@@ -429,6 +436,32 @@ class Linter:
                     target = warns if self.cfg.get("dangling_wikilinks") == "warn" else errors
                     if msg not in target:
                         target.append(msg)
+        if self.cfg.get("source_kind") or self.cfg.get("line_kind"):
+            e, w = self._kind_checks(path, ftype, is_raw, fm)
+            errors += e
+            warns += w
+        return errors, warns
+
+    def _kind_checks(self, path: Path, ftype: str, is_raw: bool, fm: str
+                     ) -> tuple[list[str], list[str]]:
+        from . import line_kind, source_kind
+        errors: list[str] = []
+        warns: list[str] = []
+        try:
+            data = yaml.safe_load(fm) if yaml is not None else None
+        except Exception:
+            data = None
+        data = data if isinstance(data, dict) else {}
+        if self.cfg.get("source_kind") and ftype == "reference" and data:
+            kind, why = source_kind.classify(data)
+            if kind is None:
+                warns.append(f"source kind unknown ({why}): add `source_kind: "
+                             f"{'|'.join(source_kind.KINDS)}` to the frontmatter")
+        if self.cfg.get("line_kind") and not is_raw:
+            rel = path.relative_to(self.root).as_posix() if path.is_relative_to(self.root) else path.name
+            e, w = line_kind.check(path.read_text(encoding="utf-8", errors="replace"), rel, data)
+            errors += e
+            warns += w
         return errors, warns
 
     def lint_index(self) -> list[str]:

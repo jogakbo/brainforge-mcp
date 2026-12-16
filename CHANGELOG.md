@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — 2026-12-16
+
+### Added
+- Optional lint checks, off by default, turned on in `wiki-lint.json`: `"source_kind": true` warns when a reference page's kind (paper, blog, community, ...) can be neither read from `source_kind:` nor computed from its sources; `"line_kind": true` checks per-line source tags (`〔kind:community〕`) and warns about untagged lines that look like numbers from a different kind of source. `engines/source_kind.py` and `engines/line_kind.py` are verbatim copies of the Jogakbo knowledge-base scripts (the source of truth); `tests/test_v03_kind_checks.py` checks they match when a checkout is present (`JOGAKBO_KB`). Messages from `line_kind` are in Korean.
+
 ## 0.3.0 — 2026-12-16
 
 ### Changed

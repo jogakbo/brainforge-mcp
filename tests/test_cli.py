@@ -12,7 +12,7 @@ EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "wiki"
 
 
 def test_version_matches_package():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
 
 def test_tilde_is_expanded(tmp_path, monkeypatch):
