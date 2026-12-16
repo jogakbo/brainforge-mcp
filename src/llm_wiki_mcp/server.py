@@ -837,8 +837,12 @@ def check_page(path: str) -> str:
     text = f.read_text(encoding="utf-8", errors="replace")
     fm = _gr.split_frontmatter(text)[0]
     found, missing = _gr.resolve_sources(fm, f, Path(_wiki_dir).resolve())
-    flags = _gr.check_page(text, [x.read_text(encoding="utf-8", errors="replace") for x in found])
     head = [f"check_page: {rel}", f"sources read: {', '.join(x.name for x in found) or 'none'}"]
+    if not found:
+        urls = re.findall(r"^\s*-?\s*url:\s*[\"']?([^\"'\n]+)", fm, re.M)
+        return "\n".join(head + [f"no source copy (sources: {', '.join(urls) or ', '.join(missing) or 'none listed'})"
+                                  " — nothing was checked. Save the source text under raw/ and list it as `path:`."])
+    flags = _gr.check_page(text, [x.read_text(encoding="utf-8", errors="replace") for x in found])
     if missing:
         head.append(f"sources missing: {', '.join(missing)}")
     if not flags and not missing:

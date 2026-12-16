@@ -28,6 +28,11 @@ FUTURE_SRC = re.compile(r"\b(planned|roadmap|future work|coming soon|todo|will b
                         r"다음으로|예정|계획|로드맵|준비 중|하나씩", re.I)
 FUTURE_SAID = re.compile(r"\b(plan|planned|will|roadmap|future|upcoming)\b|계획|예정|목표|다음|앞으로|로드맵", re.I)
 WINDOW = 2
+# Repository metadata rows (GitHub API: stars, forks, license, dates, description) are not in the
+# README copy, so they are not checked — same rule as studio kb_gate (META_ROW + META_LINE).
+META_ROW = re.compile(r"^(설명|별|라이선스|만든 날|주 언어|description|stars?|forks?|license|created|"
+                      r"last commit|language)\s*:", re.I)
+META_LINE = ko.META_LINE
 
 
 def numbers(text: str) -> set[str]:
@@ -98,10 +103,16 @@ def claims(body: str, start: int = 1) -> list[tuple[int, str]]:
                 continue
             s = " · ".join(c.strip() for c in s.strip("|").split("|") if c.strip())
         s = re.sub(r"^[-*+]\s+|^\d+[.)]\s+", "", s)
-        if not WIKILINK.sub("", s).strip(" ·,—-"):
+        if not WIKILINK.sub("", s).strip(" ·,—-") or META_ROW.match(s):
             continue
+        parts = []
         for part in SENT_SPLIT.split(s):
-            if len(re.sub(r"\W", "", part)) >= 6:
+            if parts and not WARN.sub("", CITE.sub("", part)).strip():
+                parts[-1] += " " + part          # a trailing "(raw L12) ⚠(...)" belongs to the sentence before
+            else:
+                parts.append(part)
+        for part in parts:
+            if len(re.sub(r"\W", "", part)) >= 6 and not META_LINE.search(part):
                 out.append((start + i, part.strip()))
     return out
 
@@ -185,6 +196,8 @@ def check_page(page_text: str, raw_texts: list[str]) -> list[dict]:
         m = CITE.search(sent)
         cites = [int(x) for x in re.findall(r"L(\d+)", m.group(1))] if m else None
         text = WARN.sub("", CITE.sub("", sent)).strip()
+        if not text:
+            continue
         for why in dict.fromkeys(check_sentence(text, evidence, src_lines, cites, use_ko)):
             flags.append({"line": no, "text": text[:160], "why": why})
     return flags

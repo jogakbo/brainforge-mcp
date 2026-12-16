@@ -78,7 +78,22 @@ def test_check_page_missing_source(wiki):
     (wiki / "references" / "x.md").write_text("---\ntitle: X\nsources:\n  - path: raw/none.md\n---\n\nX is 42.\n",
                                               encoding="utf-8")
     out = call("check_page", path="references/x.md")
-    assert "sources missing: raw/none.md" in out
+    assert "no source copy (sources: raw/none.md)" in out
+    assert "L0" not in out
+
+
+def test_check_page_skips_repo_metadata_and_dedups(wiki):
+    """GitHub API rows (stars/forks/dates/description) are not in the README copy; a trailing
+    "(raw L12) ⚠(...)" belongs to the sentence before it, not a sentence of its own."""
+    page = PAGE.replace("- Omega supports multi-node clusters.",
+                        "- 별: 27,545 · 포크: 2,402\n- 만든 날: 2023-02-11 · 마지막 커밋: 2026-11-12\n"
+                        "- Stars: 912 · Forks: 33\n- 별은 13개, 포크는 28개이다.\n"
+                        "- Omega supports multi-node clusters. (raw L15) ⚠(plan)")
+    (wiki / "references" / "omega.md").write_text(page, encoding="utf-8")
+    out = call("check_page", path="references/omega.md")
+    for v in ("27545", "2402", "2023", "912", "13", "28"):
+        assert f"number not in source: {v}" not in out, out
+    assert out.count("is a plan") == 1, out
 
 
 def test_verify_answer(wiki):
