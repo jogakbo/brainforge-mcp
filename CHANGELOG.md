@@ -10,6 +10,10 @@
 
 ### Added
 - `tests/test_v03_engine_sync.py`: pins the behaviour ported from the canonical engines.
+- `check_page(path)`: checks a page against the source copies in its `sources:` (path/file). Numbers, Latin-script names and URLs must appear in the source; a `(raw L12)` citation must match those lines (±2); a planned feature written as fact is flagged. No model call.
+- `verify_answer(answer, paths)`: flags answer sentences whose numbers or names are not in the pages read, and "there is no …" claims that no page states.
+- `read_page` header and `search_wiki` results show the page's `source_kind` (`kind: blog`).
+- `engines/grounding.py` (language-independent) and `engines/grounding_ko.py` (optional Korean rules, used when the source is mostly Korean). Both ported from Jogakbo studio `kb_gate.py`, the source of truth; `tests/test_v03_grounding.py` checks the Korean block is identical when a studio checkout is present (`JOGAKBO_STUDIO`).
 
 ## 0.2.1 — 2026-12-06
 

@@ -36,12 +36,14 @@ Then ask your assistant: *"Give me a graph_summary of my wiki."*
 | `search_wiki` | question | ranked reading list (path, score, why) over links, `related:`, `sources:` | no |
 | `read_page` | path, optional `L10-L40` range | page text with a `source: <path> L<a>-L<b>` header to cite | no |
 | `cite_check` | path, quote | whether the quote is really in the page, and its line range | no |
+| `check_page` | path | sentences of the page whose numbers, names, URLs or cited lines are not in its `sources:` copies; a planned feature stated as fact | no |
+| `verify_answer` | answer, paths read | sentences of your answer not backed by those pages, incl. "there is no …" claims no page makes | no |
 | `lint_wiki` | — | integrity report: frontmatter, broken links, sources, IDs | no |
 | `suggest_links` | count | source pages not linked to any concept, with candidates | no |
 | `ingest` | optional raw file | which `raw/` files are not ingested yet, with a page-writing guide | no |
 | `rebuild_graph` | — | re-parses the wiki and saves `graph.json` | **yes** (`graph.json` only) |
 
-Typical flow: `search_wiki` → `read_page` on the top 2–4 paths → answer and cite the `source:` line → `cite_check` any sentence you quote. Every tool except `rebuild_graph` is marked read-only (`readOnlyHint`). Your LLM writes the pages; brainforge never edits them.
+Typical flow: `search_wiki` → `read_page` on the top 2–4 paths → answer and cite the `source:` line → `cite_check` any sentence you quote → `verify_answer` the whole answer before sending it. Every tool except `rebuild_graph` is marked read-only (`readOnlyHint`). Your LLM writes the pages; brainforge never edits them.
 
 `--vault` accepts either the `wiki/` folder or the vault root created by `init`. The graph follows wiki edits automatically (0.2+). `graph.json` is written only by `rebuild_graph`, next to the `wiki/` folder unless you pass `--graph`. The causal-callout syntax currently uses Korean relation words (see below). English relation words are planned.
 
@@ -263,6 +265,8 @@ sources: [raw/articles/2026-04-17_lora-explained.md]
 | `search_wiki` | 질문 | 읽을 파일 목록 (그래프 확장, 본문 폴백, 한국어 조사 처리) | 없음 |
 | `read_page` | 경로, 범위(`L10-L40`, 선택) | 페이지 본문과 인용할 위치 `source: 경로 L시작-L끝` | 없음 |
 | `cite_check` | 경로, 인용문 | 인용문이 실제로 있는지와 그 줄 위치 | 없음 |
+| `check_page` | 경로 | 페이지 문장 가운데 수치·이름·주소·인용 줄이 `sources:` 원문 사본에 없는 것, 계획을 사실처럼 쓴 것 | 없음 |
+| `verify_answer` | 답, 읽은 경로들 | 답 문장 가운데 읽은 페이지에 근거가 없는 것('…없다' 주장 포함) | 없음 |
 | `lint_wiki` | 없음 | 무결성 검사 — YAML·중복 키·깨진 링크·출처·식별자·언어 누출 | 없음 |
 | `suggest_links` | 개수 | 개념에 연결되지 않은 소스 페이지와 후보 개념 (쓰기는 사용자 승인 후) | 없음 |
 | `ingest` | raw 파일(선택) | 아직 위키에 넣지 않은 `raw/` 파일과 페이지 작성 안내 | 없음 |

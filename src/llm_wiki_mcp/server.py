@@ -621,6 +621,7 @@ import graph_query as _gq  # noqa: E402
 import link_review as _lr  # noqa: E402
 import wiki_graph as _wg  # noqa: E402
 import wiki_lint as _wl  # noqa: E402
+import grounding as _gr  # noqa: E402
 
 # brainforge's own vault layout (`init`): pages carry title/tags/sources but no `type`.
 _BRAINFORGE_LINT = {
@@ -648,6 +649,10 @@ def search_wiki(query: str, hops: int = 1, limit: int = 8) -> str:
     matches. Works in any language (Korean particles handled)."""
     g = _wg.build(_wiki_dir)
     res = _gq.cmd_search(g, _Args(query=query, hops=max(0, hops), limit=max(1, limit), fulltext=False))
+    for r in res.get("results") or []:
+        k = _kind(r.get("path", ""))
+        if k:
+            r["title"] = f"{r['title']}  [kind: {k}]"
     return _gq.render("search", res)
 
 
@@ -727,6 +732,17 @@ def _body_start(lines: list[str]) -> int:
     return 1
 
 
+def _kind(rel: str) -> str:
+    """The page's `source_kind` (paper, blog, docs, ...) if its frontmatter has one."""
+    try:
+        f = Path(_wiki_dir).resolve() / rel
+        fm = _gr.split_frontmatter(f.read_text(encoding="utf-8", errors="replace")[:4000])[0]
+    except OSError:
+        return ""
+    m = re.search(r"^source_kind:\s*[\"']?([\w-]+)", fm, re.M)
+    return m.group(1) if m else ""
+
+
 def _norm(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.lower())
 
@@ -761,7 +777,9 @@ def read_page(path: str, range: str = "", max_chars: int = 8000) -> str:  # noqa
         out.append(line)
         used += len(line) + 1
         end = i
-    text = f"source: {rel} L{a}-L{end} (of {len(lines)} lines)\n\n" + "\n".join(out)
+    k = _kind(rel)
+    text = (f"source: {rel} L{a}-L{end} (of {len(lines)} lines)" + (f"  kind: {k}" if k else "")
+            + "\n\n" + "\n".join(out))
     if end < b:
         text += f'\n\n[truncated] continue with range="L{end + 1}-L{b}"'
     return text
@@ -803,6 +821,53 @@ def cite_check(path: str, quote: str) -> str:
     kind, a, b = found
     ctx = "\n".join("> " + x for x in lines[max(0, a - 1):min(len(lines), b + 2)])
     return f"FOUND ({kind}): {rel} L{a + 1}-L{b + 1}\n\n{ctx}"
+
+
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
+def check_page(path: str) -> str:
+    """Check one wiki page against the source copies listed in its `sources:` (path/file keys):
+    numbers, names and URLs must appear in the source; sentences with a `(raw L12)` citation must
+    match those lines (+/-2); a sentence that states a planned feature as fact is flagged. No model
+    is called. Returns PASS or a list of flagged lines with reasons. Fix or remove each flagged
+    sentence, then call again."""
+    got = _page(path)
+    if not got:
+        return f"Not found: {path}. Use a path returned by search_wiki."
+    f, rel = got
+    text = f.read_text(encoding="utf-8", errors="replace")
+    fm = _gr.split_frontmatter(text)[0]
+    found, missing = _gr.resolve_sources(fm, f, Path(_wiki_dir).resolve())
+    flags = _gr.check_page(text, [x.read_text(encoding="utf-8", errors="replace") for x in found])
+    head = [f"check_page: {rel}", f"sources read: {', '.join(x.name for x in found) or 'none'}"]
+    if missing:
+        head.append(f"sources missing: {', '.join(missing)}")
+    if not flags and not missing:
+        return "\n".join(head + ["PASS — every checked sentence is backed by the sources."])
+    head.append(f"{len(flags)} flag(s):")
+    return "\n".join(head + [f"  L{x['line']}: {x['why']}" + (f" — \"{x['text'][:100]}\"" if x["text"] else "")
+                             for x in flags])
+
+
+@mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
+def verify_answer(answer: str, paths: list[str]) -> str:
+    """Before sending an answer, check it against the wiki pages you read (`paths` as search_wiki
+    returns them). Every number and name in the answer must appear in those pages, and a claim
+    that something is absent ("there is no ...") must be stated by a page. No model is called.
+    Returns PASS or the sentences that are not backed — rewrite or drop them."""
+    pages = []
+    for p in paths or []:
+        got = _page(p)
+        if got:
+            pages.append((got[1], got[0].read_text(encoding="utf-8", errors="replace")))
+    if not pages:
+        return "No readable pages in `paths`. Use paths returned by search_wiki."
+    out = _gr.verify_answer(answer or "", pages)
+    if not out:
+        return f"PASS — the answer is backed by {', '.join(r for r, _ in pages)}."
+    lines = [f"{len(out)} sentence flag(s):"]
+    for x in out:
+        lines.append(f"  - {x['why']}: \"{x['text'][:140]}\"" + (f" (nearest: {x['nearest']})" if x["nearest"] else ""))
+    return "\n".join(lines)
 
 
 # ── init 명령 ──────────────────────────────────────────────

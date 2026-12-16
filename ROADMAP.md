@@ -47,9 +47,9 @@ brainforge-mcp가 할 일: 나머지 전부
 | 엔진 동기화 — 정본은 조각보 knowledge-base `scripts/` | 진행: 따옴표 날짜(KB f506217), 허브 단독 링크 제안 거절(KB D36) 반영. `tests/test_v03_engine_sync.py` 가 옮긴 동작을 고정 |
 | 허브 개념 | 그래프에서 가장 많이 연결된 개념 5개 + 사용자 지정(`--hubs`, `LINK_REVIEW_HUBS`). `suggest_links` 는 허브만 있는 후보를 내지 않음 |
 | 자료 종류(source_kind)·줄 단위 출처 꼬리표 〔kind:…〕 검사 | 예정 — 조각보 전용 규칙이라 `wiki-lint.json` 설정으로 켜는 선택 검사(기본 끔)로 옮김 |
-| `verify_answer` — 답의 인용 줄과 문장을 대조 | 예정 — 조각보 스튜디오 kb_gate 가 나온 뒤 |
-| `check_page` — 문서 한 장의 수치·이름을 출처와 대조 | 예정 — kb_gate 뒤 |
-| `read_page` 에 줄마다 출처 종류(kind) | 예정 |
+| `verify_answer` — 답의 인용 줄과 문장을 대조 | 완료(Unreleased) — 수치·이름·'없음' 주장 |
+| `check_page` — 문서 한 장의 수치·이름을 출처와 대조 | 완료(Unreleased) — engines/grounding(+선택 grounding_ko) |
+| `read_page` 에 줄마다 출처 종류(kind) | 일부 — 페이지 source_kind 를 read_page 머리줄·search_wiki 에 표시. 줄 단위 〔kind:…〕 검사는 아직 |
 
 ## Phase 2: 워크플로우 도구 (원래 계획)
 
