@@ -198,7 +198,7 @@ def check_dates(fm: str) -> list[str]:
     out = []
     for key in ("created", "updated", "ingested"):
         v = fm_value(fm, key)
-        if v and not DATE_RE.match(v):
+        if v and not DATE_RE.match(v.strip("\"'")):   # a quoted date is the same YAML value
             out.append(f"{key} is not YYYY-MM-DD: {v!r}")
     return out
 

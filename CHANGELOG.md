@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (0.3)
+
+### Changed
+- README: brainforge-mcp's job is grounding — the agent answers from your wiki, cites the exact lines, and a machine checks the citations.
+- `link_review`: a proposal that links a page to hub concepts only is refused (`--hub-ok` to override). Hubs are the 5 most-linked concepts plus any you list (`--hubs a,b` or `LINK_REVIEW_HUBS`). Synced from Jogakbo knowledge-base rule D36.
+- `suggest_links`: never suggests a hub concept alone; specific concepts are listed first.
+- `wiki_lint`: a quoted date (`created: "2026-12-11"`) is accepted; YAML reads it as the same value.
+
+### Added
+- `tests/test_v03_engine_sync.py`: pins the behaviour ported from the canonical engines.
+
 ## 0.2.1 — 2026-12-06
 
 ### Changed

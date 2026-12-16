@@ -48,15 +48,46 @@ FM_RE = re.compile(r"^(\ufeff?---\s*\n)(.*?)(\n---\s*\n)", re.S)
 ABSTRACT_HEADINGS = ("Abstract", "Summary", "초록", "요약")
 KEY_HEADINGS = ("Key points", "Kernel", "Core", "핵심")
 
+# Hub concepts (synced from Jogakbo knowledge-base D36, 2026-12-15). A page linked only to a broad
+# hub (e.g. `rl`, `llm`) adds an edge that narrows nothing: neighbour expansion from the hub returns
+# hundreds of pages. So a proposal that picks hubs only is refused unless the page is about the hub
+# itself (`--hub-ok`). Hubs = the AUTO_HUBS most-linked concepts in the graph + any listed by the
+# user (`--hubs a,b` or env LINK_REVIEW_HUBS).
+AUTO_HUBS = 5
+HUB_RULE = """  Link to the most specific concept the page is really about. A broad hub alone is refused:
+  - a method field (e.g. `rl`) takes pages about the method itself (algorithms, rewards,
+    credit assignment, exploration), not pages that merely use it as a tool in another domain;
+  - a page that improves the method to get results in another field (e.g. RL to improve an LLM)
+    links to both, plus the specific concept if one exists.
+  Use --hub-ok only when the page is about the hub itself, and say why in --why."""
+
 
 class Review:
-    def __init__(self, wiki: Path, ledger: Path, types: list[str], targets: list[str]):
+    def __init__(self, wiki: Path, ledger: Path, types: list[str], targets: list[str],
+                 hubs: list[str] | None = None, auto_hubs: int = AUTO_HUBS):
         self.wiki = wiki
         self.ledger = ledger
         self.types = set(types)
         self.targets = set(targets)
         self.g = wiki_graph.build(wiki)
         self._patterns = self._compile_candidates()
+        extra = hubs if hubs is not None else os.environ.get("LINK_REVIEW_HUBS", "").split(",")
+        self.hubs = self.top_linked(auto_hubs) | {h.strip() for h in extra if h.strip()}
+
+    def top_linked(self, n: int) -> set[str]:
+        """The n target concepts with the most edges into them (the graph's hubs)."""
+        if n <= 0:
+            return set()
+        deg: dict[str, int] = {}
+        concepts = self.concept_nodes()
+        for e in self.g["edges"]:
+            if e["dst"] in concepts and e["src"] not in concepts:
+                deg[e["dst"]] = deg.get(e["dst"], 0) + 1
+        ranked = sorted(deg.items(), key=lambda x: (-x[1], x[0]))
+        return {s for s, d in ranked[:n] if d >= 3}
+
+    def is_hub_only(self, picks: list[str]) -> bool:
+        return bool(picks) and all(p in self.hubs for p in picks)
 
     # ── ledger ───────────────────────────────────────────────────────
     def load(self) -> dict:
@@ -170,7 +201,7 @@ class Review:
                 "why": " ".join(why.split())[:400], "proposed_at": date.today().isoformat(),
                 "status": status}
 
-    def propose(self, slug: str, related: str, why: str) -> int:
+    def propose(self, slug: str, related: str, why: str, hub_ok: bool = False) -> int:
         if not self.node(slug):
             print(f"No such page: {slug}")
             return 1
@@ -181,6 +212,10 @@ class Review:
             return 1
         if not why.strip():
             print("--why is required: it is what the user will judge the proposal on.")
+            return 1
+        if self.is_hub_only(picks) and not hub_ok:
+            print(f"Refused: only hub concepts picked ({', '.join(picks)}).")
+            print(HUB_RULE)
             return 1
         props = self.load()
         if props.get(slug, {}).get("status") in ("applied", "dropped"):
@@ -275,6 +310,8 @@ class Review:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Human-approved linking of isolated wiki pages")
     ap.add_argument("--wiki", default=os.environ.get("WIKI_DIR", "."))
+    ap.add_argument("--hubs", default=None,
+                    help="comma-separated hub concepts, added to the auto-detected most-linked ones")
     ap.add_argument("--ledger", help="proposal ledger JSON (default <wiki>/reports/link-proposals.json)")
     ap.add_argument("--types", default="reference,article,source",
                     help="unlinked page types to queue (comma separated). Full-text `paper` pages are"
@@ -288,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("slug")
     pr.add_argument("--related", required=True)
     pr.add_argument("--why", required=True)
+    pr.add_argument("--hub-ok", action="store_true", help="allow linking to hub concepts only")
     sk = sub.add_parser("skip")
     sk.add_argument("slug")
     sk.add_argument("--why", required=True)
@@ -305,11 +343,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wiki directory not found: {wiki}", file=sys.stderr)
         return 2
     ledger = Path(a.ledger) if a.ledger else wiki / "reports" / "link-proposals.json"
-    r = Review(wiki, ledger, a.types.split(","), a.targets.split(","))
+    r = Review(wiki, ledger, a.types.split(","), a.targets.split(","),
+               hubs=a.hubs.split(",") if a.hubs is not None else None)
     if a.cmd == "queue":
         return r.queue(a.n)
     if a.cmd == "propose":
-        return r.propose(a.slug, a.related, a.why)
+        return r.propose(a.slug, a.related, a.why, a.hub_ok)
     if a.cmd == "skip":
         return r.skip(a.slug, a.why)
     if a.cmd == "pending":

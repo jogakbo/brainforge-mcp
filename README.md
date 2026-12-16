@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/brainforge-mcp)](https://pypi.org/project/brainforge-mcp/) [![Python](https://img.shields.io/pypi/pyversions/brainforge-mcp)](https://pypi.org/project/brainforge-mcp/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> Turn your markdown notes into an AI-powered knowledge graph.
+> Let your agent answer from your own wiki, cite the exact lines it used, and have a machine check those citations.
 
 > **Part of [Jogakbo](https://github.com/jogakbo)** (조각보), a personal AI team that runs on your own PC. brainforge-mcp is its knowledge component: the assistant and the agent studio search and cite the wiki through it. It also works on its own with any MCP client.
 

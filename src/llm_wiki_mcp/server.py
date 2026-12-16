@@ -683,6 +683,10 @@ def suggest_links(n: int = 3) -> str:
             continue
         text = (root / m["path"]).read_text(encoding="utf-8", errors="replace")
         cands = r.candidates(_wg.split_frontmatter(text)[1] + " " + m["title"])
+        # Hub-only candidates narrow nothing; list specific concepts first and drop a lone hub.
+        cands = sorted(cands, key=lambda c: c in r.hubs)
+        if r.is_hub_only(cands):
+            cands = []
         rows.append((len(cands), slug, m, cands))
     if not rows:
         return "Every source/reference page is linked to at least one concept."
@@ -691,7 +695,9 @@ def suggest_links(n: int = 3) -> str:
     for _, slug, m, cands in rows[:max(1, n)]:
         out.append(f"- {m['path']}  ({m['title']})")
         out.append(f"  candidates: {', '.join(cands) if cands else '(none: choose from the concept list or skip)'}")
-    out += ["", "Read each page before proposing links. Ask the user before writing `related:`."]
+    out += ["", "Read each page before proposing links. Ask the user before writing `related:`.",
+            f"Hub concepts ({', '.join(sorted(r.hubs)) or 'none'}) are never suggested alone: "
+            "prefer the most specific concept the page is really about."]
     return "\n".join(out)
 
 
